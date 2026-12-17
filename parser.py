@@ -5,8 +5,8 @@ from typing import List
 
 
 JUDGE_TITLE_PATTERN = re.compile(
-    r"(?<![A-Za-z])(?:Chief\s+Justice|C\.?\s*J\.?|J)"
-    r"\.?(?![A-Za-z])",
+    r"(?<=[,.])\s*(?:Chief\s+Justice|C\.?\s*J\.?|J)"
+    r"\.?(?=\s|[,:.]|$)",
     re.IGNORECASE
 )
 
@@ -117,3 +117,123 @@ def extract_bench_judges(text: str) -> List[str]:
             unique_judges.append(judge)
 
     return unique_judges
+
+
+def _normalize_judge_name(name: str) -> str:
+    """Normalize judge names for comparison."""
+
+    if not name:
+        return ""
+
+    name = re.sub(
+        r",?\s*(?:J\.?|CJ|Chief Justice|PC|C\.J\.)\s*$",
+        "",
+        name,
+        flags=re.IGNORECASE
+    )
+
+    name = re.sub(r"[\'\":.,;]+", "", name)
+    name = re.sub(r"\s+", " ", name.strip())
+
+    return name.lower()
+
+
+def _extract_judge_surname(name: str) -> str:
+    """Extract the surname for flexible judge-name matching."""
+
+    normalized = _normalize_judge_name(name)
+    words = normalized.split()
+
+    return words[-1] if words else ""
+
+
+def _find_agreeing_judges(text: str) -> set:
+    """Find judges who have written agreement statements."""
+
+    agreeing = set()
+    lines = text.splitlines()
+
+    # Agreement statements usually appear near the end.
+    recent_lines = lines[-50:]
+
+    for index, line in enumerate(recent_lines):
+
+        if not re.search(
+            r"\b(?:I|1)\s+(?:agree|concur)\b",
+            line,
+            re.IGNORECASE
+        ):
+            continue
+
+        # Check whether the judge name is on the same line.
+        match = re.match(
+            r"^\s*(.+?)\s*,?\s*"
+            r"(?:J\.?|CJ|Chief Justice|PC|C\.J\.)?"
+            r"\s*[-–:]*\s*(?:I|1)\s+(?:agree|concur)",
+            line,
+            re.IGNORECASE
+        )
+
+        if match:
+            judge_name = match.group(1).strip()
+            normalized = _normalize_judge_name(judge_name)
+
+            if normalized:
+                agreeing.add(normalized)
+
+        # Otherwise, check the previous line for the judge name.
+        elif index > 0:
+
+            previous_line = recent_lines[index - 1].strip()
+
+            previous_line = re.sub(
+                r",?\s*(?:J\.?|CJ|Chief Justice|PC|C\.J\.)\s*$",
+                "",
+                previous_line,
+                flags=re.IGNORECASE
+            )
+
+            normalized = _normalize_judge_name(previous_line)
+
+            if normalized:
+                agreeing.add(normalized)
+
+    return agreeing
+
+
+def _judge_agrees(
+    judge_name: str,
+    agreeing_judges: set
+) -> bool:
+    """Check whether a bench judge appears in the agreement list."""
+
+    normalized = _normalize_judge_name(judge_name)
+
+    if normalized in agreeing_judges:
+        return True
+
+    surname = _extract_judge_surname(judge_name)
+
+    return any(
+        _extract_judge_surname(agreeing) == surname
+        for agreeing in agreeing_judges
+        if surname
+    )
+
+
+def extract_author_judges(text: str) -> List[str]:
+    """Extract the judge or judges who authored the judgment."""
+
+    bench = extract_bench_judges(text)
+    agreeing_judges = _find_agreeing_judges(text)
+
+    if not agreeing_judges:
+        return bench[:1]
+
+    author_judges = [
+        judge
+        for judge in bench
+        if not _judge_agrees(judge, agreeing_judges)
+    ]
+
+    return author_judges if author_judges else bench[:1]
