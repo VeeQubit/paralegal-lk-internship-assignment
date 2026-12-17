@@ -40,6 +40,91 @@ def _extract_judges_from_line(line: str) -> List[str]:
     return judges
 
 
+
+def _extract_signature_judges(text: str) -> List[str]:
+    """Extract judge names from the final judgment signature section."""
+
+    lines = text.splitlines()
+    signature_judges = []
+
+    designation_pattern = re.compile(
+        r"\b(?:Chief\s+Justice|Judge\s+of\s+(?:the\s+)?"
+        r"Supreme\s+Court)\b",
+        re.IGNORECASE
+    )
+
+    # Judge names should be immediately before their designations.
+    for index, line in enumerate(lines):
+
+        if not designation_pattern.search(line):
+            continue
+
+        # Skip blank lines, but do not skip over another non-empty line.
+        previous_index = index - 1
+
+        while previous_index >= 0 and not lines[previous_index].strip():
+            previous_index -= 1
+
+        if previous_index < 0:
+            continue
+
+        candidate = lines[previous_index].strip()
+
+        # Remove OCR punctuation surrounding the name.
+        candidate = re.sub(r"^[\s.:;]+", "", candidate)
+        candidate = re.sub(r"[\s.:;,]+$", "", candidate)
+
+        # Ignore party labels and other non-judge headings.
+        if candidate.lower() in {
+            "petitioner",
+            "respondent",
+            "appellant",
+            "applicant",
+            "plaintiff",
+            "defendant",
+        }:
+            continue
+
+        # Reject agreement statements and ordinary text.
+        if re.search(
+            r"\b(?:I\s+agree|I\s+concur)\b",
+            candidate,
+            re.IGNORECASE
+        ):
+            continue
+
+        # Judge names should be short and name-like.
+        if not 2 < len(candidate) <= 60:
+            continue
+
+        words = candidate.replace(",", " ").split()
+
+        if not 1 <= len(words) <= 6:
+            continue
+
+        if not re.fullmatch(
+            r"[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)*"
+            r"(?:,\s*PC)?",
+            candidate
+        ):
+            continue
+
+        signature_judges.append(candidate)
+
+    # Remove duplicates while preserving order.
+    unique_judges = []
+    seen = set()
+
+    for judge in signature_judges:
+        normalized = re.sub(r"[^a-z0-9]", "", judge.lower())
+
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            unique_judges.append(judge)
+
+    return unique_judges
+
+
 def extract_bench_judges(text: str) -> List[str]:
     """Extract all judges listed as part of the court bench."""
 
@@ -115,6 +200,16 @@ def extract_bench_judges(text: str) -> List[str]:
         if normalized and normalized not in seen:
             seen.add(normalized)
             unique_judges.append(judge)
+
+    # Prefer final signature names when the signature section
+    # identifies the same number of judges as the bench.
+    signature_judges = _extract_signature_judges(text)
+
+    if (
+        signature_judges
+        and len(signature_judges) == len(unique_judges)
+    ):
+        return signature_judges
 
     return unique_judges
 

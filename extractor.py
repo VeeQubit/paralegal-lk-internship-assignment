@@ -1,11 +1,43 @@
 ﻿"""Extract text from text-based and scanned PDF documents."""
+import os
+import shutil
+from pathlib import Path
+from io import BytesIO
 
 import pdfplumber
 import pymupdf
 import pytesseract
 
 from PIL import Image, ImageEnhance, ImageFilter
-from io import BytesIO
+
+
+def configure_tesseract() -> None:
+    """Locate and configure the Tesseract OCR executable."""
+
+    # Allow an explicitly configured executable path.
+    configured_path = os.getenv("TESSERACT_CMD")
+
+    if configured_path and Path(configured_path).is_file():
+        pytesseract.pytesseract.tesseract_cmd = configured_path
+        return
+
+    # Try discovering Tesseract through the system PATH.
+    discovered_path = shutil.which("tesseract")
+
+    if discovered_path:
+        pytesseract.pytesseract.tesseract_cmd = discovered_path
+        return
+
+    # Standard Windows installation location.
+    windows_path = Path(
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    )
+
+    if windows_path.is_file():
+        pytesseract.pytesseract.tesseract_cmd = str(windows_path)
+
+
+configure_tesseract()
 
 
 def extract_native_text(pdf_path: str) -> str:
