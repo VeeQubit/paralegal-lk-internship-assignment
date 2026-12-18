@@ -28,16 +28,6 @@ A deterministic Python-based system developed to extract judicial bench members 
 | Pillow | Image preprocessing |
 | JSON | Structured extraction output |
 
-## Development Environment
-
-The project was developed and executed using:
-
-- Python 3.14
-- Windows
-- PowerShell
-- uv
-- Tesseract OCR 5.5.3
-
 ## Installation and Setup
 
 ### 1. Clone the Repository
