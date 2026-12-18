@@ -1,28 +1,46 @@
-﻿
-# Sri Lankan Court Judgment Extractor
+﻿# Sri Lankan Court Judgment Extractor
 
-A deterministic Python-based extraction system that identifies the judicial bench and author judge(s) from Sri Lankan court judgment PDFs without using Large Language Models (LLMs) or Generative AI.
+A deterministic Python-based system developed to extract judicial bench members and author judge(s) from Sri Lankan Supreme Court judgment PDFs. The solution uses rule-based text processing and OCR techniques without relying on Large Language Models (LLMs) or Generative AI.
 
 ## Features
 
-- Automatically processes all PDF files in the `data/` directory.
+- Automatically discovers and processes PDF files from the `data/` directory.
 - Extracts embedded PDF text using pdfplumber.
-- Uses Tesseract OCR for scanned PDF documents.
-- Identifies bench judges from Before, Present, and Coram headings.
-- Extracts judge names from final signature sections when available.
-- Identifies author judges using judicial agreement statements.
-- Generates one JSON output file per PDF.
-- Preserves judge ordering and removes duplicate names.
+- Automatically switches to Tesseract OCR when insufficient embedded text is available.
+- Uses PyMuPDF to render scanned PDF pages for OCR processing.
+- Applies image preprocessing to improve OCR readability.
+- Identifies bench judges using `Before`, `Present`, and `Coram` headings.
+- Extracts judge names from judicial signature sections when available.
+- Identifies author judge(s) using judicial agreement statements.
+- Generates a separate JSON output file for each processed PDF.
+- Preserves judge ordering and removes duplicate judge entries.
 
-## Requirements
+## Technologies Used
 
-- Python 3.11 or later
-- [uv](https://docs.astral.sh/uv/)
-- Tesseract OCR
+| Technology | Purpose |
+|---|---|
+| Python 3.14 | Main programming language |
+| uv | Python dependency and environment management |
+| pdfplumber | Native PDF text extraction |
+| PyMuPDF | PDF page rendering for scanned documents |
+| Tesseract OCR | Text recognition from scanned PDF pages |
+| pytesseract | Python interface for Tesseract OCR |
+| Pillow | Image preprocessing |
+| JSON | Structured extraction output |
 
-## Installation
+## Development Environment
 
-### 1. Clone the repository
+The project was developed and executed using:
+
+- Python 3.14
+- Windows
+- PowerShell
+- uv
+- Tesseract OCR 5.5.3
+
+## Installation and Setup
+
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/VeeQubit/paralegal-lk-internship-assignment.git
@@ -34,39 +52,43 @@ Navigate to the project directory:
 cd paralegal-lk-internship-assignment
 ```
 
-### 2. Install Python dependencies
+### 2. Install Python Dependencies
+
+Install the project dependencies using uv:
 
 ```bash
 uv sync
 ```
 
-This installs the project dependencies using the `uv.lock` file.
+The dependencies are managed through `pyproject.toml` and locked using `uv.lock`.
 
-### 3. Install Tesseract OCR
+### 3. Configure Tesseract OCR
 
-Tesseract is an external OCR application and must be installed separately.
+Tesseract OCR is required for processing scanned PDF documents. It must be installed separately from the Python dependencies.
 
-On Windows, install Tesseract OCR and ensure its executable is available through the system PATH.
+The application supports the following ways of locating the Tesseract executable:
 
-The application also checks the standard Windows installation location:
+- An explicitly configured `TESSERACT_CMD` environment variable.
+- Automatic discovery through the system PATH.
+- The standard Windows installation location.
+
+Standard Windows location:
 
 ```text
 C:\Program Files\Tesseract-OCR\tesseract.exe
 ```
 
-Alternatively, configure the executable path using the `TESSERACT_CMD` environment variable.
-
-For PowerShell:
+If Tesseract is installed in a different location, configure it in PowerShell:
 
 ```powershell
 $env:TESSERACT_CMD = "C:\Program Files\Tesseract-OCR\tesseract.exe"
 ```
 
-## Execution
+## Running the Application
 
-Place the PDF judgment files inside the `data/` directory.
+Place the judgment PDF files inside the `data/` directory.
 
-Run the application:
+Run the application using:
 
 ```bash
 uv run python main.py
@@ -74,12 +96,14 @@ uv run python main.py
 
 The application automatically:
 
-1. Detects all PDF files in the `data/` directory.
-2. Extracts text using native PDF extraction or OCR.
-3. Identifies bench judges and author judge(s).
-4. Generates the corresponding JSON output files.
+1. Discovers all PDF files in the `data/` directory.
+2. Attempts native text extraction using pdfplumber.
+3. Uses Tesseract OCR when insufficient native text is extracted.
+4. Identifies the judicial bench members.
+5. Determines the author judge(s) using the implemented extraction rules.
+6. Generates the corresponding JSON output files in the `output/` directory.
 
-Generated JSON files are saved in the `output/` directory.
+No individual PDF filenames need to be specified when running the application, and the generated JSON results do not require manual editing.
 
 ## Project Structure
 
@@ -111,50 +135,118 @@ paralegal-lk-internship-assignment/
 
 ### 1. PDF Text Extraction
 
-The system first attempts to extract embedded text using pdfplumber.
+The extraction process uses a two-stage approach.
 
-If insufficient text is extracted, PyMuPDF renders the PDF pages as images and Tesseract OCR extracts the text.
+**Native PDF Text Extraction**
+
+The system initially uses pdfplumber to extract embedded text from PDF documents.
+
+**OCR-Based Extraction**
+
+When the extracted native text contains fewer than 100 characters, the system automatically switches to OCR.
+
+The OCR process uses:
+
+- PyMuPDF to render PDF pages as images.
+- Pillow to preprocess the rendered images.
+- Tesseract OCR to recognize and extract text.
 
 Image preprocessing includes:
 
-- Grayscale conversion
-- Contrast enhancement
-- Image sharpening
+- Conversion to grayscale.
+- Contrast enhancement.
+- Image sharpening.
 
-Tesseract is configured using an explicitly provided environment variable, system PATH discovery, or the standard Windows installation location.
+This approach allows the application to process both text-based and scanned judgment documents.
 
 ### 2. Bench Judge Extraction
 
-The parser searches for judicial headings such as Before, Present, and Coram.
+The parser identifies judicial bench members by searching for common judicial headings:
 
-It identifies judge names associated with judicial titles such as J., C.J., and Chief Justice.
+- Before
+- Present
+- Coram
 
-Duplicate judge names are removed while preserving their original order.
+It extracts names associated with judicial titles, including:
 
-When the final signature section contains the same number of judges as the initially extracted bench, the signature names are preferred.
+- J.
+- C.J.
+- Chief Justice
 
-### 3. Author Judge Extraction
+The extracted names are cleaned and duplicate entries are removed while preserving their original order.
 
-The system searches the final portion of the judgment for agreement statements such as "I agree" and "I concur".
+**Signature-Based Name Extraction**
 
-Judges identified in these statements are treated as agreeing judges. The remaining bench judges are considered the author judges.
+The implementation also examines judicial signature sections.
 
-When no agreement statements are detected, the first listed bench judge is selected as the author judge. This is a fallback assumption for ambiguous judgments.
+When the number of valid signature names matches the number of initially extracted bench judges, the signature names are preferred for the final bench output.
 
-### 4. JSON Generation
+This helps improve judge-name extraction when OCR introduces spelling or formatting differences in the initial bench section.
 
-Each PDF generates a separate JSON file containing:
+### 3. Author Judge Identification
+
+The system identifies author judge(s) by examining judicial agreement statements in the final portion of the judgment.
+
+It searches for statements such as:
+
+- I agree.
+- I concur.
+
+Judges identified in these agreement statements are treated as agreeing judges.
+
+The remaining bench judge(s) are selected as the author judge(s).
+
+When no agreement statements are detected, the implementation selects the first listed bench judge as a fallback.
+
+This fallback is a deterministic assumption used for judgments where the author cannot be distinguished through the available agreement statements.
+
+### 4. JSON Output Generation
+
+Each processed PDF generates a corresponding JSON file in the `output/` directory.
+
+The output contains three fields:
 
 - `source_file`: Original PDF filename.
-- `bench`: List of judges forming the judicial bench.
+- `bench`: List of extracted judicial bench members.
 - `author_judge`: List of identified author judge(s).
+
+Example output structure:
+
+```json
+{
+    "source_file": "sample-judgment-1.pdf",
+    "bench": [
+        "H. A. G. DE SILVA",
+        "AMERASINGHE",
+        "DHEERARATNE"
+    ],
+    "author_judge": [
+        "AMERASINGHE"
+    ]
+}
+```
+
+## Execution Results
+
+The implementation was executed against all four supplied judgment PDFs.
+
+| Judgment | Extracted bench members | Identified author judge |
+|---|---:|---|
+| sample-judgment-1.pdf | 3 | AMERASINGHE |
+| sample-judgment-2.pdf | 5 | J.A.N. de Silva |
+| sample-judgment-3.pdf | 3 | G. P. S. de Silva |
+| sample-judgment-4.pdf | 7 | Jayantha Jayasuriya, PC |
+
+Judgment 3 was processed using the OCR fallback because insufficient embedded text was available.
+
+Four corresponding JSON output files were generated successfully.
 
 ## Assumptions and Limitations
 
-- Extraction depends on the formatting and structure of the source PDFs.
-- OCR accuracy depends on the quality of scanned documents.
-- OCR may introduce spelling or formatting errors in judge names.
-- Signature-based bench replacement relies on matching the number of extracted judges; matching counts alone do not establish identity.
-- Agreement statements are used to distinguish author judges from agreeing judges.
-- When agreement statements are unavailable, the first listed bench judge is assumed to be the author. This is a heuristic and does not independently establish authorship.
-- The system uses deterministic rule-based extraction and does not rely on Large Language Models (LLMs) or Generative AI.
+- Extraction depends on the formatting and structure of the source judgment PDFs.
+- OCR accuracy depends on scanned document quality and may introduce spelling or formatting differences.
+- Signature-based bench replacement uses matching judge counts as a validation condition; matching counts alone do not guarantee that the names correspond to the correct bench members.
+- Agreement statements are used to distinguish agreeing judges from author judges.
+- When agreement statements are unavailable, the first listed bench judge is selected as a fallback. This does not independently establish authorship.
+- Tesseract OCR must be installed separately for scanned PDF processing.
+- The extraction process uses deterministic rules and regular expressions. It does not use LLMs or Generative AI.
